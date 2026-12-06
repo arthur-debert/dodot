@@ -237,8 +237,7 @@ that need the pinned tools re-run themselves inside the shell
 `.envrc` with direnv.
 
 `scripts/quality` checks JSON, YAML and Markdown formatting, runs ShellCheck,
-rustfmt and Clippy, runs the test suite, and builds the API documentation with
-warnings denied. `scripts/e2e` builds the release binary and runs the Bats
+rustfmt and Clippy, and runs the test suite. `scripts/e2e` builds the release binary and runs the Bats
 suite in `tests/e2e/bats/` (`scripts/e2e test_up.bats` runs one file;
 `app-bin/e2e` runs it in Docker). `scripts/docs` builds the documentation site
 into `site/`; the `Docs` workflow publishes it to [dodot.sh](https://dodot.sh)

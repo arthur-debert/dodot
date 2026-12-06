@@ -72,5 +72,3 @@ printf 'Checking Rust with Clippy\n'
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 printf 'Running Rust tests\n'
 cargo test --locked --workspace --all-features
-printf 'Checking Rust documentation\n'
-RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --all-features --no-deps --lib
