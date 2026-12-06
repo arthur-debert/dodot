@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/smoke-linux TARGET [IMAGE]
+#
+# Runs the staged Linux binary in a plain distribution container
+# (ubuntu:22.04 by default) of the runner's architecture.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+target=${1:?Usage: scripts/release/smoke-linux TARGET [IMAGE]}
+image=${2:-ubuntu:22.04}
+staging="$repo/dist/staging/$target"
+test -x "$staging/dodot"
+docker run --rm -v "$staging:/release:ro" "$image" /release/dodot --version

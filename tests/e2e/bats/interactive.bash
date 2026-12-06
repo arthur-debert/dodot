@@ -118,7 +118,7 @@ cat <<'WELCOME'
 │    eval "$(dodot init-sh)"                       │
 │                                                  │
 │  Helpers available:                              │
-│    source /tests/helpers/setup.bash              │
+│    source /e2e/bats/helpers/setup.bash           │
 │    create_pack_file, assert_symlink, etc.        │
 │                                                  │
 └─────────────────────────────────────────────────┘

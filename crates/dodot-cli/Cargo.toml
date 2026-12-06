@@ -1,10 +1,11 @@
 [package]
 name = "dodot"
-version = "5.10.0"
-edition = "2021"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 description = "A dotfiles manager that uses symlinks for live editing"
-repository = "https://github.com/arthur-debert/dodot"
+repository.workspace = true
+homepage.workspace = true
 
 [[bin]]
 name = "dodot"
@@ -12,10 +13,10 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
-clapfig = "0.16"
+clapfig.workspace = true
 clap = { version = "4", features = ["derive"] }
-dodot-lib = { version = "5.10.0", path = "../dodot-lib" }
-serde = { version = "1", features = ["derive"] }
+dodot-lib.workspace = true
+serde.workspace = true
 inquire = "0.7"
 # 7.6.2 introduced `RunResult::Error` — required for non-zero exit on
 # handler errors (see arthur-debert/standout#141, arthur-debert/dodot#86).
@@ -24,13 +25,13 @@ inquire = "0.7"
 # with an exact exit status and a verbatim stderr diagnostic (no framework
 # prefix), and `RunError::exit_status`, which `main` reports to the OS.
 standout = "7.10.2"
-tracing = "0.1"
+tracing.workspace = true
 tracing-appender = "0.2"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 [dev-dependencies]
-dodot-lib = { version = "5.10.0", path = "../dodot-lib", features = ["test-utils"] }
-serde_json = "1"
+dodot-lib = { workspace = true, features = ["test-utils"] }
+serde_json.workspace = true
 # `standout_test::serial` re-exports this macro but expands to the crate path,
 # so the crate has to be a direct dependency here too.
 serial_test = "3"
@@ -40,8 +41,15 @@ serial_test = "3"
 # Pinned in lockstep with `standout` — the harness runs the framework's own
 # dispatch, so a version skew is a compile error, not a subtle one.
 standout-test = "7.10.2"
-tempfile = "3"
+tempfile.workspace = true
 
+# The release commit dates the Unreleased section of the changelog.
+[package.metadata.release]
+pre-release-replacements = [
+    { file = "../../CHANGELOG.md", search = "## Unreleased", replace = "## Unreleased\n\n## {{version}} - {{date}}", exactly = 1 },
+]
+
+# cargo-deb configuration, used by scripts/release/package-deb.
 # No maintainer scripts (debian/postinst, debian/prerm) — dodot has no
 # `completion --shell X print` CLI to register completions on configure,
 # and no other post-install state to manage. When that lands, add
@@ -58,17 +66,19 @@ sourcing, package-list installation, and idempotent up/down operations.
 """
 section = "utility"
 priority = "optional"
-depends = "$auto"
+# The release links against glibc 2.17 (scripts/release/build-target) and
+# needs nothing else; dpkg-shlibdeps cannot resolve the host's libc from the
+# Nix dev shell, so the dependency is stated rather than "$auto".
+depends = "libc6 (>= 2.17)"
 assets = [
     # cargo-deb rewrites `target/release/` to `target/<triple>/release/`
-    # automatically when `--target` is passed (as CI does), so this path
-    # works for both native and cross-compiled builds.
+    # automatically when `--target` is passed (as the release build does).
     ["target/release/dodot", "usr/bin/", "755"],
     ["../../README.md", "usr/share/doc/dodot/README.md", "644"],
     ["../../CHANGELOG.md", "usr/share/doc/dodot/CHANGELOG.md", "644"],
 ]
 
-# CI builds each architecture separately with --target, so cargo-deb
+# The release builds each architecture separately with --target, so cargo-deb
 # picks up the binary from target/<triple>/release/. The variants exist
 # so cargo-deb tags the .deb with the right `Architecture:` field.
 [package.metadata.deb.variants.amd64]

@@ -1,0 +1,236 @@
+name: Release
+
+# Every step is a script below scripts/release/; this file only orders them.
+# prepare: cargo-release sets the version, commits "release: VERSION" and tags
+#   vVERSION; the commit and tag travel to later jobs as a Git bundle.
+# build: one native runner per target builds, checks and packages the binary.
+# assemble: checksums every asset and renders the Homebrew formula.
+# publish (skipped in a dry run): crates.io, the tag, the GitHub release and
+#   the Homebrew tap.
+# A dry run pushes and publishes nothing; it leaves every asset and the
+# rendered formula as the release-VERSION workflow artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version to release, without the v prefix (e.g. 5.10.1)
+        required: true
+        type: string
+      dry_run:
+        description: Build, sign and notarize everything, but push and publish nothing
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Version, commit, and tag
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      # Pushes go through scripts/release/configure-git with RELEASE_TOKEN:
+      # only the repository admin may push to main past its required check.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Exports the release secrets from Doppler's github/prd config without
+      # writing into the checkout.
+      - name: Load secrets from Doppler
+        uses: DopplerHQ/secrets-fetch-action@451892f16195f9ac360e1a5bcbf0b5fd0e957534 # v2.0.0
+        with:
+          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          inject-env-vars: true
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Create the release commit and tag (dry run)
+        if: inputs.dry_run
+        run: scripts/release/prepare "$RELEASE_VERSION"
+
+      - name: Create the release commit and tag, and push the commit to main
+        if: ${{ !inputs.dry_run }}
+        run: scripts/release/configure-git scripts/release/prepare "$RELEASE_VERSION" --push
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-commit
+          path: dist/release.bundle
+          retention-days: 7
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-unknown-linux-gnu
+            runner: ubuntu-24.04
+          - target: aarch64-unknown-linux-gnu
+            runner: ubuntu-24.04-arm
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}/release-commit
+
+      - name: Check out the release commit
+        run: scripts/release/checkout-release "$RUNNER_TEMP/release-commit/release.bundle" "$RELEASE_VERSION"
+
+      # Exports the release secrets from Doppler's github/prd config without
+      # writing into the checkout.
+      - name: Load secrets from Doppler
+        uses: DopplerHQ/secrets-fetch-action@451892f16195f9ac360e1a5bcbf0b5fd0e957534 # v2.0.0
+        with:
+          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          inject-env-vars: true
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Build the binary
+        run: scripts/release/build-target "$TARGET"
+
+      - name: Check the Linux binary's loader and glibc requirement
+        if: runner.os == 'Linux'
+        run: scripts/release/check-linux-binary "$TARGET"
+
+      - name: Run the binary on Ubuntu 22.04
+        if: runner.os == 'Linux'
+        run: scripts/release/smoke-linux "$TARGET" ubuntu:22.04
+
+      - name: Sign the macOS binary
+        if: runner.os == 'macOS'
+        run: scripts/release/sign-macos "$TARGET"
+
+      - name: Notarize the macOS binary
+        if: runner.os == 'macOS'
+        run: scripts/release/notarize-macos "$TARGET"
+
+      - name: Package the archive
+        run: scripts/release/package-archive "$TARGET"
+
+      - name: Package the Debian package
+        if: runner.os == 'Linux'
+        run: scripts/release/package-deb "$TARGET"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  assemble:
+    name: Checksums and Homebrew formula
+    needs: build
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}/release-commit
+
+      - name: Check out the release commit
+        run: scripts/release/checkout-release "$RUNNER_TEMP/release-commit/release.bundle" "$RELEASE_VERSION"
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: release-*-*
+          path: dist
+          merge-multiple: true
+
+      # Exports the release secrets from Doppler's github/prd config without
+      # writing into the checkout.
+      - name: Load secrets from Doppler
+        uses: DopplerHQ/secrets-fetch-action@451892f16195f9ac360e1a5bcbf0b5fd0e957534 # v2.0.0
+        with:
+          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          inject-env-vars: true
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Write checksums and render the formula
+        run: scripts/release/assemble "$RELEASE_VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ inputs.version }}
+          path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.sha256
+            dist/dodot.rb
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: assemble
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-commit
+          path: ${{ runner.temp }}/release-commit
+
+      - name: Check out the release commit
+        run: scripts/release/checkout-release "$RUNNER_TEMP/release-commit/release.bundle" "$RELEASE_VERSION"
+
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: release-${{ inputs.version }}
+          path: dist
+
+      # Exports the release secrets from Doppler's github/prd config without
+      # writing into the checkout.
+      - name: Load secrets from Doppler
+        uses: DopplerHQ/secrets-fetch-action@451892f16195f9ac360e1a5bcbf0b5fd0e957534 # v2.0.0
+        with:
+          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          inject-env-vars: true
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Publish crates, tag, GitHub release, and Homebrew formula
+        run: scripts/release/configure-git scripts/release/publish "$RELEASE_VERSION"

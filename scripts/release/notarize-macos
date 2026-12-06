@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/notarize-macos TARGET
+#
+# Submits the signed dist/staging/TARGET/dodot to Apple's notary service
+# in a ZIP (the service does not take tar archives) and waits for it to be
+# accepted. A bare executable cannot be stapled; Gatekeeper looks the
+# notarization up online.
+# Requires ASC_API_ISSUER_ID, ASC_API_KEY_ID and ASC_API_KEY_BASE64 (.p8).
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=scripts/nix-shell.sh
+source "$repo/scripts/nix-shell.sh"
+dodot_enter_named_shell release "$repo" "${BASH_SOURCE[0]}" "$@"
+
+target=${1:-}
+[[ $target == *-apple-darwin ]] || {
+	echo "Notarization only supports Apple release targets" >&2
+	exit 2
+}
+for name in ASC_API_ISSUER_ID ASC_API_KEY_ID ASC_API_KEY_BASE64; do
+	[[ -n ${!name:-} ]] || {
+		echo "$name is required" >&2
+		exit 1
+	}
+done
+
+binary="$repo/dist/staging/$target/dodot"
+test -x "$binary"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+umask 077
+key="$work/AuthKey_${ASC_API_KEY_ID}.p8"
+printf '%s' "$ASC_API_KEY_BASE64" | base64 --decode >"$key"
+rcodesign encode-app-store-connect-api-key \
+	"$ASC_API_ISSUER_ID" "$ASC_API_KEY_ID" "$key" \
+	--output-path "$work/api-key.json"
+python3 - "$binary" "$work/dodot.zip" <<'PYTHON'
+import sys
+import zipfile
+
+binary, archive = sys.argv[1:]
+with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as package:
+    info = zipfile.ZipInfo("dodot")
+    info.external_attr = 0o100755 << 16
+    info.compress_type = zipfile.ZIP_DEFLATED
+    with open(binary, "rb") as source:
+        package.writestr(info, source.read())
+PYTHON
+# Exits non-zero unless Apple reports the submission Accepted.
+rcodesign notary-submit --wait --max-wait-seconds 1800 \
+	--api-key-file "$work/api-key.json" "$work/dodot.zip"

@@ -8,17 +8,17 @@ Configuration System
 
     Configuration lives in `dodot_lib::config`. Three pieces:
 
-    - `DodotConfig`: the struct every config key lives on, with compiled-in defaults declared via `#[derive(confique::Config)]` and `#[config(default = ...)]`.
-    - `ConfigManager`: wraps a clapfig `Resolver`; handles discovery and per-pack merging.
+    - `DodotConfig`: the struct every config key lives on, with compiled-in defaults declared via `#[derive(clapfig::Schema)]` and `#[clapfig(default = ...)]`.
+    - `ConfigManager`: wraps a clapfig `TypedResolver`; handles discovery and per-pack merging.
     - `.dodot.toml` files: on-disk overrides, at the dotfiles root and optionally in each pack.
 
-    clapfig and confique do the heavy lifting. clapfig provides the layered Resolver; confique provides derive-based default declaration and TOML deserialization.
+    clapfig does the heavy lifting: its `Schema` derive declares defaults and documentation, its resolver layers and merges the files, and serde deserializes the merged result into `DodotConfig`. Lists default to their declared values; tables have no compiled default and load as empty when no layer sets them. `[gates]`, a table of tables, is a free-form value that serde checks, read through `DodotConfig::gates()`.
 
 2. The Three Layers
 
     Every config key is resolved through three layers, with later layers overriding earlier ones:
 
-    - _Compiled defaults_ — the `#[config(default = ...)]` attributes on `DodotConfig` fields. Always present.
+    - _Compiled defaults_ — the `#[clapfig(default = ...)]` attributes on `DodotConfig` fields. Always present.
     - _Root config_ — `$DOTFILES_ROOT/.dodot.toml`. Optional.
     - _Pack config_ — `$DOTFILES_ROOT/<pack>/.dodot.toml`. Optional.
 
@@ -51,7 +51,7 @@ Configuration System
 
 5. Generation
 
-    `dodot config gen` produces a starter `.dodot.toml` with every key commented out at its default value. The output is generated from the `DodotConfig` struct definition and its doc comments — the struct is the source of truth for both defaults and documentation.
+    `dodot config gen` produces a starter `.dodot.toml` with every key at its default value: keys with a compiled default are written out, tables are commented placeholders. The output is generated from the `DodotConfig` struct definition and its doc comments — the struct is the source of truth for both defaults and documentation.
 
     Implementation is in `commands::config`, which relays to clapfig's built-in generator.
 
@@ -61,7 +61,7 @@ Configuration System
 
 7. Why Not Roll Our Own
 
-    A few reasons we lean on clapfig + confique rather than writing config loading directly:
+    A few reasons we lean on clapfig rather than writing config loading directly:
 
     - Derive-based defaults keep the struct the single source of truth. Add a field, write its default inline, done.
     - Ancestor-walk + git-boundary stop behavior is fiddly; having it in a library means it stays correct.

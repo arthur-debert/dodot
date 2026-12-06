@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/checkout-release BUNDLE VERSION
+#
+# Fetches tag vVERSION from the bundle scripts/release/prepare wrote and checks
+# it out, so every release job builds the release commit whether or not it
+# was pushed.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$repo"
+bundle=${1:?Usage: scripts/release/checkout-release BUNDLE VERSION}
+version=$(scripts/release/validate-version "${2:-}")
+git fetch --quiet "$bundle" "+refs/tags/v$version:refs/tags/v$version"
+git checkout --quiet --detach "v$version"
+git log -1 --format='%H %s'

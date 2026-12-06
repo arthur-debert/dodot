@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/check-linux-binary TARGET
+#
+# Fails unless the staged Linux binary requests the distribution's dynamic
+# loader, carries no /nix/store path, and needs at most glibc 2.17.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=scripts/nix-shell.sh
+source "$repo/scripts/nix-shell.sh"
+dodot_enter_named_shell release "$repo" "${BASH_SOURCE[0]}" "$@"
+cd "$repo"
+
+target=${1:-}
+case "$target" in
+	x86_64-unknown-linux-gnu) loader=/lib64/ld-linux-x86-64.so.2 ;;
+	aarch64-unknown-linux-gnu) loader=/lib/ld-linux-aarch64.so.1 ;;
+	*)
+		echo "Unsupported Linux release target: $target" >&2
+		exit 2
+		;;
+esac
+binary="dist/staging/$target/dodot"
+
+interpreter=$(readelf -l "$binary" | sed -n 's/.*Requesting program interpreter: \(.*\)]/\1/p')
+echo "interpreter: $interpreter"
+[[ $interpreter == "$loader" ]] || {
+	echo "$binary requests $interpreter, expected $loader" >&2
+	exit 1
+}
+if readelf -d "$binary" | grep -F /nix/store; then
+	echo "$binary refers to the Nix store" >&2
+	exit 1
+fi
+glibc=$(readelf --dyn-syms --wide "$binary" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -uV | tail -1)
+echo "newest glibc symbol version: $glibc"
+[[ $(printf '%s\n2.17\n' "$glibc" | sort -V | tail -1) == 2.17 ]] || {
+	echo "$binary needs glibc $glibc, newer than 2.17" >&2
+	exit 1
+}

@@ -1,15 +1,15 @@
 [package]
 name = "dodot-lib"
-version = "5.10.0"
-edition = "2021"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 description = "Core library for dodot dotfiles manager"
-repository = "https://github.com/arthur-debert/dodot"
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
-burgertocow-lib = "0.4"
-clapfig = "0.16"
-confique = "0.4"
+burgertocow-lib = "0.4.2"
+clapfig.workspace = true
 diffy = "0.4"
 flate2 = "1"
 glob = "0.3"
@@ -21,26 +21,22 @@ glob = "0.3"
 libc = "0.2"
 minijinja = "2"
 plist = "1.7"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde.workspace = true
+serde_json.workspace = true
 sha2 = "0.10"
 standout-render = "7.3"
 tar = "0.4"
 # The scratch directory the hook-line trace's fallback copy runs from
 # (`shell::trace`): exclusive creation under an unpredictable name,
 # 0700 at creation, removed on drop. Production code, not just tests.
-# 3.9 for `Builder::permissions`, which is how the trace's scratch
-# directory gets mode 0700 from `mkdir` itself rather than a
-# follow-up `chmod` (see `shell::trace::scratch_dir`). A bare "3"
-# resolves fine today and would break on any older 3.x.
-tempfile = "3.9"
+tempfile.workspace = true
 thiserror = "2"
 # Relative time ("4 minutes ago") for the shell-hookup footer. Default
 # features off: the formatter takes a `std::time::Duration`, so no
 # date-time crate enters the tree.
 timeago = { version = "0.6.1", default-features = false }
 toml = "0.8"
-tracing = "0.1"
+tracing.workspace = true
 ureq = { version = "2", default-features = false, features = ["tls"] }
 zeroize = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }

@@ -191,7 +191,7 @@ Handlers
 
 6. Quick Reference
 
-    The registry's own roster — every handler, its phase and category, its match mode and scope, what it claims by default, and what it does — is generated from the code at [./handler-registry.lex], along with the phase list and the default mappings. It is regenerated with `pixi run gen-docs` and a test fails when it drifts, so it cannot go stale the way a hand-copied table can.
+    The registry's own roster — every handler, its phase and category, its match mode and scope, what it claims by default, and what it does — is generated from the code at [./handler-registry.lex], along with the phase list and the default mappings. It is regenerated with `bin/gen-docs` and a test fails when it drifts, so it cannot go stale the way a hand-copied table can.
 
 7. Why Handlers Look the Way They Do
 

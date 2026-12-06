@@ -42,7 +42,7 @@
 //!
 //! 1. A [`HandlerDoc`] row here — the test refuses a registry entry
 //!    with no row, and a row with no registry entry.
-//! 2. A `pixi run gen-docs`, which regenerates the page from the
+//! 2. A `bin/gen-docs`, which regenerates the page from the
 //!    registry; everything in its table comes from code the handler
 //!    already had to write.
 //! 3. A line inside the marked roster of each page in
@@ -340,7 +340,7 @@ pub fn render_registry_doc(fs: &dyn Fs, mappings: &MappingsSection) -> String {
     out.push_str(&indent(
         1,
         &format!(
-            "*Generated from the handler registry — do not edit.* Run `pixi run gen-docs` to \
+            "*Generated from the handler registry — do not edit.* Run `bin/gen-docs` to \
              regenerate this page from `{}`; the test suite fails when it drifts. This is the \
              roster that cannot disagree with the shipped registry, so link here rather than \
              copying the tables. A few pages do keep a hand-written roster where naming the \
@@ -680,7 +680,7 @@ mod tests {
         assert_eq!(
             registered, documented,
             "every registered handler needs a HandlerDoc row in HANDLER_CATALOG (and vice versa) \
-             — add the row, then run `pixi run gen-docs`"
+             — add the row, then run `bin/gen-docs`"
         );
     }
 
@@ -717,7 +717,7 @@ mod tests {
 
     /// The generated page must match what the registry renders.
     ///
-    /// Set `DODOT_UPDATE_DOCS=1` (or run `pixi run gen-docs`) to
+    /// Set `DODOT_UPDATE_DOCS=1` (or run `bin/gen-docs`) to
     /// rewrite the page instead of failing.
     #[test]
     fn handler_registry_doc_is_current() {
@@ -735,7 +735,7 @@ mod tests {
             .unwrap_or_else(|err| panic!("read {}: {err}", path.display()));
         assert_eq!(
             checked_in, rendered,
-            "{REGISTRY_DOC_PATH} is out of date with the handler registry — run `pixi run gen-docs`"
+            "{REGISTRY_DOC_PATH} is out of date with the handler registry — run `bin/gen-docs`"
         );
     }
 

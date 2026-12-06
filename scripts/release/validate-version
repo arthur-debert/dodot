@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Prints VERSION when it is a semantic version without a v prefix.
+set -euo pipefail
+version=${1:-}
+semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
+if [[ ! $version =~ $semver ]]; then
+	printf 'Expected a semantic version such as 1.2.3 or 1.2.3-rc.1, got "%s"\n' "$version" >&2
+	exit 2
+fi
+printf '%s\n' "$version"

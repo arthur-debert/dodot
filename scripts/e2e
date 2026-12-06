@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Usage: scripts/e2e [BATS_FILE...] [BATS_OPTIONS...]
+#
+# Runs the Bats end-to-end suite in tests/e2e/bats/ against a release build of
+# dodot. DODOT_BIN names a prebuilt binary to test instead of building one.
+# Arguments go to bats; a bare file name is looked up in tests/e2e/bats/.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=scripts/nix-shell.sh
+source "$repo/scripts/nix-shell.sh"
+dodot_enter_nix_shell "$repo" "${BASH_SOURCE[0]}" "$@"
+cd "$repo"
+
+if [[ -z ${DODOT_BIN:-} ]]; then
+	cargo build --locked --release --package dodot --bin dodot
+	export DODOT_BIN="$repo/target/release/dodot"
+fi
+
+suite=tests/e2e/bats
+if (($# == 0)); then
+	exec bats "$suite"
+elif [[ -f "$suite/$1" ]]; then
+	first="$suite/$1"
+	shift
+	exec bats "$first" "$@"
+else
+	exec bats "$@"
+fi

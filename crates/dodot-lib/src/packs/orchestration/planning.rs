@@ -269,8 +269,8 @@ pub fn plan_pack_without(
 /// user-defined `[gates]` entries from config.
 fn build_gate_table(pack_config: &crate::config::DodotConfig) -> Result<GateTable> {
     let mut table = GateTable::with_builtins();
-    if !pack_config.gates.is_empty() {
-        table.merge_user(&pack_config.gates)?;
+    if !pack_config.gates().is_empty() {
+        table.merge_user(pack_config.gates())?;
     }
     Ok(table)
 }

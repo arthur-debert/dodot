@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/package-deb TARGET
+#
+# Packages the binary scripts/release/build-target built for a Linux TARGET
+# with cargo-deb ([package.metadata.deb] in crates/dodot-cli/Cargo.toml),
+# writing dist/dodot_VERSION-1_ARCH.deb.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=scripts/nix-shell.sh
+source "$repo/scripts/nix-shell.sh"
+dodot_enter_named_shell release "$repo" "${BASH_SOURCE[0]}" "$@"
+cd "$repo"
+target=${1:-}
+case "$target" in
+	x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu) ;;
+	*)
+		echo "Unsupported Linux release target: $target" >&2
+		exit 2
+		;;
+esac
+test -x "target/$target/release/dodot"
+# File times in the package are the release commit's, not the dev shell's 1980.
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) cargo deb --package dodot --no-build --target "$target" --output dist/

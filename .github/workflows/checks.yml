@@ -1,39 +1,80 @@
-name: Checks
-
-# The lane planner reads `.shipit.toml` and routes lint and test through
-# shipit's reusable workflow (ADR-0010/0039/0040).
-#
-# E2E remains separate because it needs a release-built binary and supporting
-# tools that the lane workflow does not provide.
+name: Quality checks
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Run on macOS instead of Linux
+        type: boolean
+        default: false
 
-# Keep push and pull-request verdicts in separate concurrency groups while
-# cancelling older runs for the same event and branch or PR.
 concurrency:
-  group: checks-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  group: checks-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  checks:
-    uses: arthur-debert/shipit/.github/workflows/wf-checks.yml@v1
-  # The ruleset requires one stable `check` context, while reusable-workflow
-  # jobs report lane-specific names. A cancelled run is superseded, so its
-  # aggregator is skipped and the newer head supplies the verdict.
-  check:
-    needs: checks
-    if: always() && needs.checks.result != 'cancelled'
-    runs-on: ubuntu-latest
+  quality:
+    name: Format, lint, and test
+    runs-on: ${{ inputs.macos && 'macos-15' || 'ubuntu-24.04' }}
+    env:
+      # Read-only token for Doppler's github/prd config. Empty on pull requests
+      # from forks, which receive no secrets.
+      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
     steps:
-      - name: Verdict
-        env:
-          RESULT: ${{ needs.checks.result }}
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      # Exports SCCACHE_GCS_KEY, which scripts/cache-env.sh hands to sccache.
+      - name: Load secrets from Doppler
+        if: env.DOPPLER_TOKEN != ''
+        uses: DopplerHQ/secrets-fetch-action@451892f16195f9ac360e1a5bcbf0b5fd0e957534 # v2.0.0
+        with:
+          doppler-token: ${{ env.DOPPLER_TOKEN }}
+          inject-env-vars: true
+
+      # Without the GCS key, scripts/cache-env.sh uses a local cache directory;
+      # this one starts empty, so such a run compiles everything.
+      - name: Use a runner-local compiler cache
+        if: env.DOPPLER_TOKEN == ''
         run: |
-          echo "wf-checks: $RESULT"
-          test "$RESULT" = "success"
+          mkdir -p "$RUNNER_TEMP/sccache"
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
+
+      - name: Run repository quality checks
+        run: scripts/quality
+
+      - name: Verify that sccache writes and reads its storage
+        run: scripts/check-cache
+
+  e2e:
+    name: End-to-end tests
+    runs-on: ${{ inputs.macos && 'macos-15' || 'ubuntu-24.04' }}
+    env:
+      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Load secrets from Doppler
+        if: env.DOPPLER_TOKEN != ''
+        uses: DopplerHQ/secrets-fetch-action@451892f16195f9ac360e1a5bcbf0b5fd0e957534 # v2.0.0
+        with:
+          doppler-token: ${{ env.DOPPLER_TOKEN }}
+          inject-env-vars: true
+
+      - name: Use a runner-local compiler cache
+        if: env.DOPPLER_TOKEN == ''
+        run: |
+          mkdir -p "$RUNNER_TEMP/sccache"
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
+
+      - name: Build dodot and run the Bats suite
+        run: scripts/e2e

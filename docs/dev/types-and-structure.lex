@@ -26,7 +26,7 @@ Types and Structure
 
         commands/        # public API: one module per command (up, down, status,
                          #   list, init, fill, adopt, addignore, refresh, reset, …)
-        config/          # DodotConfig + layered resolution via clapfig/confique
+        config/          # DodotConfig + layered resolution via clapfig
         conflicts.rs     # conflict detection utilities
         datastore/       # DataStore trait + FilesystemDataStore
         equivalence.rs   # "would deploying change any content?" detection

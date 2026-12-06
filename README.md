@@ -214,20 +214,76 @@ Download from [GitHub Releases](https://github.com/arthur-debert/dodot/releases)
 
 ## Contributing
 
+Issues and PRs welcome at [github.com/arthur-debert/dodot](https://github.com/arthur-debert/dodot).
+
+### Development
+
+Install Git, Bash and [Nix](https://determinate.systems/nix-installer).
+`flake.nix` defines the dev shell: the Rust toolchain from
+`rust-toolchain.toml`, cargo-release, cargo-nextest, Bats, Lefthook, Prettier, markdownlint,
+ShellCheck, Python, sccache and Doppler. Prepare a checkout once, then run the
+same checks as CI:
+
 ```sh
-# Run all checks (same as CI)
-bin/check
-
-# Individual checks
-bin/check-fmt
-bin/check-lint
-bin/check-tests
-
-# Install pre-commit hook (requires lefthook: `brew install lefthook`)
-lefthook install
+scripts/session-start
+scripts/quality
+scripts/e2e
 ```
 
-Issues and PRs welcome at [github.com/arthur-debert/dodot](https://github.com/arthur-debert/dodot).
+`scripts/session-start` builds the dev shell and installs the pre-commit hook.
+Claude and Codex run it when a session or sub-agent starts. Repository scripts
+that need the pinned tools re-run themselves inside the shell
+(`scripts/nix-shell.sh`). For interactive work, use `nix develop` or allow the
+`.envrc` with direnv.
+
+`scripts/quality` checks JSON, YAML and Markdown formatting, runs ShellCheck,
+rustfmt and Clippy, and runs the test suite. `scripts/e2e` builds the release binary and runs the Bats
+suite in `tests/e2e/bats/` (`scripts/e2e test_up.bats` runs one file;
+`app-bin/e2e` runs it in Docker). `scripts/docs` builds the documentation site
+into `site/`; the `Docs` workflow publishes it to [dodot.sh](https://dodot.sh)
+from `main`. `bin/gen-docs` regenerates the handler registry page after a
+handler changes.
+
+Cargo compiles through sccache (`.cargo/config.toml`). `scripts/cache-env.sh`
+chooses its storage: a `dodot` subdirectory of the local cache disk named by
+`SCCACHE_DIR` (or the dev-device settings) when it exists, and otherwise the
+shared GCS bucket, with the key from `SCCACHE_GCS_KEY` or your Doppler login.
+`scripts/check-cache` compiles a probe twice and fails unless sccache wrote it
+and read it back.
+
+### Releasing
+
+`dodot-lib` and `dodot` share one version and one `vX.Y.Z` tag. Add release
+notes to the `Unreleased` section of `CHANGELOG.md`, then dispatch the
+`Release` workflow with an explicit version:
+
+```sh
+gh workflow run release.yml --ref main -f version=5.10.1
+gh workflow run release.yml --ref main -f version=5.10.1 -f dry_run=true
+```
+
+- **prepare** sets the version with cargo-release, dates the changelog's
+  `Unreleased` section, commits `release: X.Y.Z`, tags `vX.Y.Z` and checks that
+  both crates package (`scripts/release/prepare`). A real release pushes the
+  commit to `main` with `RELEASE_TOKEN`.
+- **build** runs on native runners: `macos-15` builds, signs and notarizes the
+  macOS arm64 binary with rcodesign; `ubuntu-24.04` and `ubuntu-24.04-arm` link
+  the Linux binaries with cargo-zigbuild against glibc 2.17, check their loader,
+  run them on Ubuntu 22.04 and package the `.deb` files with cargo-deb. The
+  Linux tools come from the `release` dev shell.
+- **assemble** writes a `.sha256` per asset and renders the Homebrew formula
+  from `scripts/release/homebrew-formula.rb.tmpl`.
+- **publish** (skipped in a dry run) uploads `dodot-lib` and `dodot` to
+  crates.io, pushes the tag, creates the GitHub release from the changelog
+  section, and pushes `Formula/dodot.rb` to `arthur-debert/homebrew-tools`.
+
+A dry run pushes nothing and leaves every asset and the rendered formula in the
+`release-X.Y.Z` workflow artifact. Every job loads its secrets from Doppler's
+`github/prd` config through the repository secret `DOPPLER_TOKEN`, a read-only
+service token: `RELEASE_TOKEN`, `CARGO_REGISTRY_TOKEN`, `HOMEBREW_TAP_TOKEN`,
+`SCCACHE_GCS_KEY`, the Apple signing certificate (`APPLE_CERTIFICATE`,
+`APPLE_CERTIFICATE_PASSWORD`) and the App Store Connect API key
+(`ASC_API_ISSUER_ID`, `ASC_API_KEY_ID`, `ASC_API_KEY_BASE64`).
 
 ## License
 

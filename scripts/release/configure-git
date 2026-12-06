@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Runs COMMAND with Git and the GitHub CLI authenticated as the owner of
+# RELEASE_TOKEN. Only the repository admin may push to main, past its
+# required check, so release pushes cannot use the workflow's own token.
+set -euo pipefail
+: "${RELEASE_TOKEN:?RELEASE_TOKEN is required}"
+export GH_TOKEN="$RELEASE_TOKEN"
+gh auth setup-git
+exec "$@"

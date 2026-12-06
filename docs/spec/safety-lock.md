@@ -431,7 +431,7 @@ Real-process verification includes:
 - JSON and YAML output that remain parseable; and
 - terminal-debug inspection of semantic styling and output-channel placement.
 
-The required verification lanes are `pixi run lint`, `pixi run test`, the
+The required verification lanes are `scripts/quality`, the
 focused Safety Lock Bats/PTY suites, and the repository's full real-process E2E
 suite. Existing tests that export `DOTFILES_ROOT` must continue proving the
 deliberate-selection path rather than being mass-rewritten to bypass prompts in

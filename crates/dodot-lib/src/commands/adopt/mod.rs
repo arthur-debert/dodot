@@ -253,8 +253,8 @@ pub fn adopt(
     if let Some(label) = only_os {
         let root_config = ctx.config_manager.root_config()?;
         let mut gates = crate::gates::GateTable::with_builtins();
-        if !root_config.gates.is_empty() {
-            gates.merge_user(&root_config.gates)?;
+        if !root_config.gates().is_empty() {
+            gates.merge_user(root_config.gates())?;
         }
         if !gates.contains(label) {
             return Err(DodotError::Config(format!(
@@ -1541,8 +1541,8 @@ fn plan(
     // table and host facts the walk uses.
     let gates = {
         let mut table = crate::gates::GateTable::with_builtins();
-        if !pack_config.gates.is_empty() {
-            table.merge_user(&pack_config.gates)?;
+        if !pack_config.gates().is_empty() {
+            table.merge_user(pack_config.gates())?;
         }
         table
     };

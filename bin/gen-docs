@@ -4,7 +4,7 @@
 # Today that is docs/reference/handler-registry.lex, rendered from the
 # handler registry by crates/dodot-lib/src/handlers/catalog.rs. The
 # same test that renders it also asserts the checked-in page matches,
-# so `pixi run test` fails when a handler changes and nobody ran this.
+# so `scripts/quality` fails when a handler changes and nobody ran this.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

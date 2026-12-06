@@ -120,7 +120,7 @@ Secrets — Developer Guide
 
     Reference parsing lives at `secret/registry.rs:139` (the helper) — `split_scheme(reference)` returns `(&str, &str)` for `(scheme, suffix)`. The provider gets the suffix verbatim; per-provider parsers (e.g. `keychain.rs:67`) take it from there.
 
-    There's a shipping wart documented at `secret/registry.rs:200` worth knowing about: the helper `scheme_to_config_key`. The `secret-tool` scheme appears in references with a hyphen (`secret-tool:`) but in TOML config with an underscore (`[secret.providers.secret_tool]`) because confique's `Config` derive maps TOML keys 1:1 to Rust field names and Rust identifiers can't contain hyphens. The helper translates at user-facing error-message edges so the "no provider for scheme" hint suggests the loadable config key.
+    There's a shipping wart documented at `secret/registry.rs:200` worth knowing about: the helper `scheme_to_config_key`. The `secret-tool` scheme appears in references with a hyphen (`secret-tool:`) but in TOML config with an underscore (`[secret.providers.secret_tool]`) because clapfig's `Schema` derive maps TOML keys 1:1 to Rust field names and Rust identifiers can't contain hyphens. The helper translates at user-facing error-message edges so the "no provider for scheme" hint suggests the loadable config key.
 
 5. Wiring the Registry — `default_registry` + `build_secret_registry`
 

@@ -47,8 +47,7 @@
 
 use std::path::{Path, PathBuf};
 
-use clapfig::{Clapfig, ClapfigBuilder, SearchPath};
-use confique::Config;
+use clapfig::{Clapfig, Schema, SearchPath, TypedBuilder};
 use serde::{Deserialize, Serialize};
 
 use super::error::{Result, SafetyLockError};
@@ -70,14 +69,13 @@ pub const SAFETY_LOCK_LOCK_FILE_NAME: &str = "safety-lock.toml.lock";
 pub const SAFETY_LOCK_PERSIST_SCOPE: &str = "data";
 
 /// The complete persisted Safety Lock state.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SafetyLockConfig {
-    #[config(nested)]
     pub roots: TrustedRootsSection,
 }
 
 /// The approved-roots collection.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct TrustedRootsSection {
     /// Dotfiles roots this user has approved for root-sensitive mutation,
     /// each as the canonical absolute path it was approved at.
@@ -89,7 +87,10 @@ pub struct TrustedRootsSection {
     ///
     /// Approval does not expire. Entries are removed by `dodot roots forget
     /// <path>` or by `dodot reset` clearing Dodot-owned state.
-    #[config(default = [])]
+    ///
+    /// Each entry is a string [`RootIdentity`] parses while deserializing,
+    /// so the schema treats the list as a free-form value.
+    #[clapfig(value, default = [])]
     pub approved: Vec<RootIdentity>,
 }
 
@@ -116,7 +117,7 @@ impl SafetyLockConfig {
     /// The one route that deliberately does not come through here is
     /// [`load_for_revocation`](Self::load_for_revocation), which has to read
     /// the state this hook refuses in order to repair it.
-    pub fn store_in(data_dir: &Path) -> ClapfigBuilder<Self> {
+    pub fn store_in(data_dir: &Path) -> TypedBuilder<Self> {
         Self::coordinates(data_dir)
             .post_validate(|config: &Self| config.validate().map_err(|err| err.to_string()))
     }
@@ -129,8 +130,8 @@ impl SafetyLockConfig {
     /// [`load_for_revocation`](Self::load_for_revocation) is this alone.
     /// Saying it once is what keeps the validated and recovery routes reading
     /// the same file.
-    fn coordinates(data_dir: &Path) -> ClapfigBuilder<Self> {
-        Clapfig::builder::<Self>()
+    fn coordinates(data_dir: &Path) -> TypedBuilder<Self> {
+        Clapfig::typed::<Self>()
             .app_name("dodot")
             .file_name(SAFETY_LOCK_FILE_NAME)
             .search_paths(vec![SearchPath::Path(data_dir.to_path_buf())])
@@ -184,7 +185,7 @@ impl SafetyLockConfig {
 
     /// Run a load and name the trust file in whatever goes wrong, so both
     /// routes report a failure the same way.
-    fn load_through(store: ClapfigBuilder<Self>, data_dir: &Path) -> Result<Self> {
+    fn load_through(store: TypedBuilder<Self>, data_dir: &Path) -> Result<Self> {
         store
             .load()
             .map_err(|err| SafetyLockError::TrustStateUnusable {
@@ -748,7 +749,10 @@ mod tests {
     fn the_generated_template_documents_the_approved_collection() {
         let data_dir = tempfile::tempdir().unwrap();
         let ConfigResult::Template(template) = SafetyLockConfig::store_in(data_dir.path())
-            .handle(&ConfigAction::Gen { output: None })
+            .handle(&ConfigAction::Gen {
+                output: None,
+                force: false,
+            })
             .unwrap()
         else {
             panic!("expected a generated template");

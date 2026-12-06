@@ -1,3 +1,31 @@
 [workspace]
 resolver = "2"
 members = ["crates/dodot-lib", "crates/dodot-cli"]
+
+# scripts/release/prepare versions, commits and tags with cargo-release;
+# scripts/release/publish uploads the crates and pushes.
+[workspace.metadata.release]
+shared-version = true
+consolidate-commits = true
+tag-name = "v{{version}}"
+tag-prefix = ""
+pre-release-commit-message = "release: {{version}}"
+publish = false
+push = false
+
+[workspace.package]
+version = "5.10.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/arthur-debert/dodot"
+homepage = "https://github.com/arthur-debert/dodot"
+
+[workspace.dependencies]
+clapfig = { version = "0.27", default-features = false, features = ["clap", "derive"] }
+dodot-lib = { version = "5.10.0", path = "crates/dodot-lib" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# 3.9 for `Builder::permissions`, which is how the shell trace's scratch
+# directory gets mode 0700 from `mkdir` itself (see `shell::trace::scratch_dir`).
+tempfile = "3.9"
+tracing = "0.1"

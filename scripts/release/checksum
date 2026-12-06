@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/checksum FILE...
+#
+# Writes FILE.sha256 beside each file, in sha256sum's format.
+set -euo pipefail
+for file in "$@"; do
+	(
+		cd "$(dirname "$file")"
+		name=$(basename "$file")
+		if command -v sha256sum >/dev/null; then
+			sha256sum "$name" >"$name.sha256"
+		else
+			shasum -a 256 "$name" >"$name.sha256"
+		fi
+	)
+done

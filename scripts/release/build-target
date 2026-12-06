@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/build-target TARGET
+#
+# Builds the dodot binary for TARGET on a runner of that architecture
+# and stages it as dist/staging/TARGET/dodot. Linux binaries are linked
+# by Zig against glibc 2.17, so they load through the distribution's
+# /lib*/ld-linux-* rather than a /nix/store interpreter.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=scripts/nix-shell.sh
+source "$repo/scripts/nix-shell.sh"
+dodot_enter_named_shell release "$repo" "${BASH_SOURCE[0]}" "$@"
+cd "$repo"
+
+target=${1:-}
+case "$target" in
+	aarch64-apple-darwin)
+		cargo build --locked --release --package dodot --bin dodot --target "$target"
+		;;
+	x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu)
+		cargo zigbuild --locked --release --package dodot --bin dodot --target "$target.2.17"
+		;;
+	*)
+		echo "Unsupported release target: $target" >&2
+		exit 2
+		;;
+esac
+
+staging="dist/staging/$target"
+mkdir -p "$staging"
+install -m 755 "target/$target/release/dodot" "$staging/dodot"
+file "$staging/dodot" 2>/dev/null || true
+sccache --show-stats
