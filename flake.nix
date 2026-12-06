@@ -50,6 +50,7 @@
           tools = with pkgs; [
             rust
             cargo-release
+            cargo-nextest
             bats
             sccache
             doppler

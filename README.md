@@ -220,7 +220,7 @@ Issues and PRs welcome at [github.com/arthur-debert/dodot](https://github.com/ar
 
 Install Git, Bash and [Nix](https://determinate.systems/nix-installer).
 `flake.nix` defines the dev shell: the Rust toolchain from
-`rust-toolchain.toml`, cargo-release, Bats, Lefthook, Prettier, markdownlint,
+`rust-toolchain.toml`, cargo-release, cargo-nextest, Bats, Lefthook, Prettier, markdownlint,
 ShellCheck, Python, sccache and Doppler. Prepare a checkout once, then run the
 same checks as CI:
 

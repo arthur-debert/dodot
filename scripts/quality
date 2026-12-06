@@ -70,5 +70,9 @@ printf 'Checking Rust formatting\n'
 cargo fmt --all -- --check
 printf 'Checking Rust with Clippy\n'
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+# Each test runs in its own process: several shell-probe tests write an
+# executable and run it, and with threads in one process a concurrent fork can
+# hold that file open for writing (ETXTBSY).
 printf 'Running Rust tests\n'
-cargo test --locked --workspace --all-features
+cargo nextest run --locked --workspace --all-features --no-fail-fast
+cargo test --locked --workspace --all-features --doc
