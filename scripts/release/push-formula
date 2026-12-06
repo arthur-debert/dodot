@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/push-formula VERSION FORMULA
+#
+# Commits FORMULA as Formula/dodot.rb in arthur-debert/homebrew-tools
+# and pushes it with HOMEBREW_TAP_TOKEN.
+set -euo pipefail
+version=${1:?Usage: scripts/release/push-formula VERSION FORMULA}
+formula=$(cd "$(dirname "${2:?Usage: scripts/release/push-formula VERSION FORMULA}")" && pwd)/$(basename "$2")
+: "${HOMEBREW_TAP_TOKEN:?HOMEBREW_TAP_TOKEN is required}"
+
+tap=$(mktemp -d)
+trap 'rm -rf "$tap"' EXIT
+git clone --quiet --depth 1 \
+	"https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/arthur-debert/homebrew-tools.git" "$tap"
+mkdir -p "$tap/Formula"
+cp "$formula" "$tap/Formula/dodot.rb"
+cd "$tap"
+git add Formula/dodot.rb
+if git diff --cached --quiet; then
+	echo "Formula/dodot.rb already matches $version"
+	exit 0
+fi
+git -c user.name="github-actions[bot]" \
+	-c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+	commit --quiet -m "dodot $version"
+git push --quiet origin HEAD
+echo "Pushed Formula/dodot.rb for $version"

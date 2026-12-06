@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/assemble VERSION
+#
+# Checks that dist/ holds every release asset for VERSION, writes a .sha256
+# beside each, and renders dist/dodot.rb, the Homebrew formula.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=scripts/nix-shell.sh
+source "$repo/scripts/nix-shell.sh"
+dodot_enter_nix_shell "$repo" "${BASH_SOURCE[0]}" "$@"
+cd "$repo"
+version=$(scripts/release/validate-version "${1:-}")
+
+mapfile -t assets < <(scripts/release/assets "$version")
+for asset in "${assets[@]}"; do
+	[[ -f $asset ]] || {
+		echo "Missing release asset: $asset" >&2
+		exit 1
+	}
+done
+scripts/release/checksum "${assets[@]}"
+scripts/release/render-formula "$version" dist dist/dodot.rb
+ls -l dist

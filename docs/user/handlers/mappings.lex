@@ -119,7 +119,7 @@ A *mapping* is the rule that says "files matching this pattern go to that handle
 
     :: shell ::
 
-    The comments in the generated file should be enough to clarify each key's purpose; uncomment the keys you want to override and leave the rest commented to keep the defaults.
+    The comments in the generated file explain each key. Keys with a default are written out at that default, so delete the ones you don't change: a list written in a pack's `.dodot.toml` replaces the root's list rather than extending it.
 
 6. What mappings can't do
 

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/prepare VERSION [--push]
+#
+# From a clean main checkout, sets the workspace version with cargo-release,
+# dates the changelog's Unreleased section, commits "release: VERSION" and tags
+# vVERSION, then checks that both crates package. --push pushes the commit to
+# main (the tag is pushed by scripts/release/publish). Always writes
+# dist/release.bundle, which carries the commit and tag to the build jobs.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=scripts/nix-shell.sh
+source "$repo/scripts/nix-shell.sh"
+dodot_enter_nix_shell "$repo" "${BASH_SOURCE[0]}" "$@"
+cd "$repo"
+
+version=$(scripts/release/validate-version "${1:-}")
+push=false
+case "${2:-}" in
+	"") ;;
+	--push) push=true ;;
+	*)
+		echo "Usage: scripts/release/prepare VERSION [--push]" >&2
+		exit 2
+		;;
+esac
+tag="v$version"
+
+[[ $(git branch --show-current) == main ]] || {
+	echo "Releases are prepared from main" >&2
+	exit 1
+}
+[[ -z $(git status --porcelain) ]] || {
+	echo "Releases require a clean working tree" >&2
+	exit 1
+}
+if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+	echo "$tag already exists on origin" >&2
+	exit 1
+fi
+
+git config user.name "github-actions[bot]"
+git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+current=$(cargo metadata --no-deps --format-version 1 |
+	jq -r '.packages[] | select(.name == "dodot") | .version')
+if [[ $current == "$version" && $(git log -1 --format=%s) == "release: $version" ]]; then
+	# A previous run pushed the release commit and failed later.
+	echo "main already carries the release commit for $version"
+	git tag -f "$tag" >/dev/null
+else
+	git tag -d "$tag" >/dev/null 2>&1 || true
+	cargo release "$version" --workspace --execute --no-confirm --no-publish --no-push
+fi
+[[ $(git rev-parse "$tag^{commit}") == $(git rev-parse HEAD) ]]
+
+# Packages and verifies both crates against each other's new version.
+cargo publish --workspace --locked --dry-run
+
+if $push; then
+	git push origin HEAD:refs/heads/main
+fi
+mkdir -p dist
+git bundle create dist/release.bundle "refs/tags/$tag"
+git log -1 --stat

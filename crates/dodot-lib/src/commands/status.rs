@@ -892,8 +892,8 @@ pub fn status(pack_filter: Option<&[String]>, ctx: &ExecutionContext) -> Result<
         // gates). Reusing the value keeps the two passes consistent.
         let gates = {
             let mut t = crate::gates::GateTable::with_builtins();
-            if !pack_config.gates.is_empty() {
-                t.merge_user(&pack_config.gates)?;
+            if !pack_config.gates().is_empty() {
+                t.merge_user(pack_config.gates())?;
             }
             t
         };

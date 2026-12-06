@@ -237,8 +237,8 @@ pub fn list(ctx: &ExecutionContext) -> Result<ListResult> {
         }
         let gates = {
             let mut t = crate::gates::GateTable::with_builtins();
-            if !pack_config.gates.is_empty() {
-                t.merge_user(&pack_config.gates)?;
+            if !pack_config.gates().is_empty() {
+                t.merge_user(pack_config.gates())?;
             }
             t
         };

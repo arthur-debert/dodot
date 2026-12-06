@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Usage: scripts/docs
+#
+# Builds the MkDocs site from mkdocs.yml into site/. MkDocs, Material and the
+# Lex plugin are installed at the versions docs/requirements.txt pins, into a
+# virtual environment under target/ made with the dev shell's Python. The Lex
+# plugin converts the .lex pages with `lexd`, downloading it into
+# .mkdocs_lex_cache/ when it is not on PATH.
+#
+# The build is not --strict: the pages still produce broken-reference and
+# missing-nav warnings.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# shellcheck source=scripts/nix-shell.sh
+source "$repo/scripts/nix-shell.sh"
+dodot_enter_nix_shell "$repo" "${BASH_SOURCE[0]}" "$@"
+cd "$repo"
+
+venv=target/docs-venv
+requirements=docs/requirements.txt
+if ! cmp -s "$requirements" "$venv/requirements.txt"; then
+	rm -rf "$venv"
+	python3 -m venv "$venv"
+	"$venv/bin/pip" install --quiet --disable-pip-version-check -r "$requirements"
+	cp "$requirements" "$venv/requirements.txt"
+fi
+"$venv/bin/mkdocs" build --config-file mkdocs.yml

@@ -3,17 +3,16 @@
 //! [`DodotConfig`] is the authoritative schema for all dodot settings.
 //! Configuration is loaded from a 3-layer hierarchy:
 //!
-//! 1. **Compiled defaults** — `#[config(default = ...)]` on struct fields
+//! 1. **Compiled defaults** — `#[clapfig(default = ...)]` on struct fields
 //! 2. **Root config** — `$DOTFILES_ROOT/.dodot.toml`
 //! 3. **Pack config** — `$DOTFILES_ROOT/<pack>/.dodot.toml`
 //!
-//! [`ConfigManager`] wraps clapfig's `Resolver` to provide per-pack
+//! [`ConfigManager`] wraps clapfig's `TypedResolver` to provide per-pack
 //! config resolution with automatic caching and merging.
 
 use std::path::{Path, PathBuf};
 
-use clapfig::{Boundary, Clapfig, SearchMode, SearchPath};
-use confique::Config;
+use clapfig::{Boundary, Clapfig, Schema, SearchMode, SearchPath};
 use serde::{Deserialize, Serialize};
 
 use crate::handlers::HandlerConfig;
@@ -22,32 +21,24 @@ use crate::{DodotError, Result};
 
 /// The complete dodot configuration schema.
 ///
-/// All fields have compiled defaults via `#[config(default = ...)]`.
+/// Every setting has a compiled default; an absent table loads as empty.
 /// Root and pack `.dodot.toml` files can override any subset.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct DodotConfig {
-    #[config(nested)]
     pub pack: PackSection,
 
-    #[config(nested)]
     pub symlink: SymlinkSection,
 
-    #[config(nested)]
     pub path: PathSection,
 
-    #[config(nested)]
     pub mappings: MappingsSection,
 
-    #[config(nested)]
     pub preprocessor: PreprocessorSection,
 
-    #[config(nested)]
     pub shell: ShellSection,
 
-    #[config(nested)]
     pub profiling: ProfilingSection,
 
-    #[config(nested)]
     pub secret: SecretSection,
 
     /// User-defined gate labels.
@@ -69,16 +60,20 @@ pub struct DodotConfig {
     /// Unknown dimensions or empty values are a hard error at config
     /// load time. See [`crate::gates`] and the conditional-running
     /// proposal in `docs/proposals/`.
-    #[config(default = {})]
-    pub gates: std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+    // A map of maps is outside the shapes clapfig's derive models, so the
+    // field is a free-form value whose shape serde checks, and it is
+    // optional because a free-form value has no compiled default. Read it
+    // through `DodotConfig::gates`, which treats an absent table as empty.
+    #[clapfig(value)]
+    gates: Option<std::collections::HashMap<String, std::collections::HashMap<String, String>>>,
 }
 
 /// Pack-level settings.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct PackSection {
     /// Glob patterns for files and directories to ignore during pack
     /// discovery and file scanning.
-    #[config(default = [
+    #[clapfig(default = [
         ".git", ".svn", ".hg", "node_modules", ".DS_Store",
         "*.swp", "*~", "#*#", ".env*", ".terraform"
     ])]
@@ -94,17 +89,17 @@ pub struct PackSection {
     /// meaningful at the pack level — root-level `[pack] os` would
     /// gate every pack, so the resolver rejects it (see
     /// `docs/proposals/conditional-running.lex` §5.3).
-    #[config(default = [])]
+    #[clapfig(default = [])]
     pub os: Vec<String>,
 }
 
 /// Symlink handler settings.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SymlinkSection {
     /// Files/directories that must deploy to `$HOME` instead of
     /// `$XDG_CONFIG_HOME`. Matched against the first path segment
     /// (without leading dot).
-    #[config(default = ["ssh", "aws", "kube", "bashrc", "zshrc", "profile", "bash_profile", "bash_login", "bash_logout", "inputrc"])]
+    #[clapfig(default = ["ssh", "aws", "kube", "bashrc", "zshrc", "profile", "bash_profile", "bash_login", "bash_logout", "inputrc"])]
     pub force_home: Vec<String>,
 
     /// Whether `_app/` and `app_aliases` route through the macOS
@@ -118,7 +113,7 @@ pub struct SymlinkSection {
     /// `~/Library/`.
     ///
     /// See `docs/proposals/macos-paths.lex` §11.2.
-    #[config(default = true)]
+    #[clapfig(default = true)]
     pub app_uses_library: bool,
 
     /// Curated list of GUI-app folder names whose first path segment
@@ -128,18 +123,17 @@ pub struct SymlinkSection {
     ///
     /// Matching is case-sensitive (Library folder names are case-sensitive
     /// on macOS) and on the first path segment only.
-    #[config(default = ["Code", "Cursor", "Zed", "Emacs"])]
+    #[clapfig(default = ["Code", "Cursor", "Zed", "Emacs"])]
     pub force_app: Vec<String>,
 
     /// Pack-name → GUI-app folder name rewrites. When the pack name
     /// matches a key here, the resolver's default rule reroutes to
     /// `<app_support_dir>/<value>/<rel_path>`. See
     /// `docs/proposals/macos-paths.lex` §3.3.
-    #[config(default = {})]
     pub app_aliases: std::collections::HashMap<String, String>,
 
     /// Paths that must not be symlinked for security reasons.
-    #[config(default = [
+    #[clapfig(default = [
         ".ssh/id_rsa", ".ssh/id_ed25519", ".ssh/id_dsa", ".ssh/id_ecdsa",
         ".ssh/authorized_keys", ".gnupg", ".aws/credentials",
         ".password-store", ".config/gh/hosts.yml",
@@ -151,7 +145,6 @@ pub struct SymlinkSection {
     /// Maps relative pack filename to absolute or relative target path.
     /// Absolute paths are used as-is; relative paths are resolved from
     /// `$XDG_CONFIG_HOME`.
-    #[config(default = {})]
     pub targets: std::collections::HashMap<String, String>,
 
     /// Filename suffixes (without leading dot) that should be detected
@@ -164,12 +157,12 @@ pub struct SymlinkSection {
     /// Comparison is case-insensitive, matching the existing detection
     /// behavior. Honors the standard root → pack inheritance.
     /// See `docs/proposals/plists.lex` §8.1.
-    #[config(default = ["plist"])]
+    #[clapfig(default = ["plist"])]
     pub plist_extensions: Vec<String>,
 }
 
 /// PATH handler settings.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct PathSection {
     /// Automatically add execute permissions (`+x`) to files inside
     /// `bin/` directories staged by the path handler.
@@ -197,33 +190,30 @@ pub struct PathSection {
     /// Set to `false` if you have `bin/` files that intentionally
     /// should not be executable (e.g. data files or library scripts
     /// sourced by other scripts).
-    #[config(default = true)]
+    #[clapfig(default = true)]
     pub auto_chmod_exec: bool,
 }
 
 /// Preprocessing pipeline settings.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct PreprocessorSection {
     /// Global kill switch for all preprocessing.
-    #[config(default = true)]
+    #[clapfig(default = true)]
     pub enabled: bool,
 
-    #[config(nested)]
     pub template: PreprocessorTemplateSection,
 
-    #[config(nested)]
     pub age: PreprocessorAgeSection,
 
-    #[config(nested)]
     pub gpg: PreprocessorGpgSection,
 }
 
 /// Template preprocessor settings.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct PreprocessorTemplateSection {
     /// File extensions that trigger template rendering. Each extension
     /// is matched as a suffix (e.g. `"tmpl"` matches `config.toml.tmpl`).
-    #[config(default = ["tmpl", "template"])]
+    #[clapfig(default = ["tmpl", "template"])]
     pub extensions: Vec<String>,
 
     /// User-defined variables, accessible as bare names in templates
@@ -234,7 +224,6 @@ pub struct PreprocessorTemplateSection {
     /// preprocessing pipeline is constructed — on any command that
     /// plans packs — not when this file is parsed, so a config-only
     /// command will read the offending value without complaint.
-    #[config(default = {})]
     pub vars: std::collections::HashMap<String, String>,
 
     /// Glob patterns for source files whose reverse-merge should be
@@ -247,7 +236,7 @@ pub struct PreprocessorTemplateSection {
     ///
     /// Patterns are matched against the source path's filename component
     /// (e.g. `"complex-config.toml.tmpl"`, `"*.gen.tmpl"`).
-    #[config(default = [])]
+    #[clapfig(default = [])]
     pub no_reverse: Vec<String>,
 }
 
@@ -260,24 +249,24 @@ pub struct PreprocessorTemplateSection {
 /// `~/.config/age/identity.txt` (the conventional `age-keygen`
 /// destination); set explicitly when storing keys elsewhere or
 /// rotating identities per-pack.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct PreprocessorAgeSection {
     /// Whether `*.age` files are matched and decrypted on `dodot
     /// up`. Default false — opt-in posture mirrors the
     /// `[secret.providers.*]` blocks.
-    #[config(default = false)]
+    #[clapfig(default = false)]
     pub enabled: bool,
 
     /// File extensions that trigger age decryption. Same shape as
     /// `template.extensions`; multi-extension config is mostly
     /// useful for users whose conventions diverge (e.g. `.age.txt`).
-    #[config(default = ["age"])]
+    #[clapfig(default = ["age"])]
     pub extensions: Vec<String>,
 
     /// Path to the age identity file. Empty (the default) defers to
     /// the runtime: `$AGE_IDENTITY` env var, then
     /// `~/.config/age/identity.txt`.
-    #[config(default = "")]
+    #[clapfig(default = "")]
     pub identity: String,
 }
 
@@ -287,11 +276,11 @@ pub struct PreprocessorAgeSection {
 /// Same opt-in posture as `age`. gpg picks up its identity from
 /// gpg-agent so there's no `identity` field — auth is the user's
 /// existing gpg setup, not dodot's job to configure.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct PreprocessorGpgSection {
     /// Whether `*.gpg` files are matched and decrypted on
     /// `dodot up`. Default false — opt-in.
-    #[config(default = false)]
+    #[clapfig(default = false)]
     pub enabled: bool,
 
     /// File extensions that trigger gpg decryption. Default
@@ -304,13 +293,13 @@ pub struct PreprocessorGpgSection {
     /// confusing failures. Users storing armored encrypted
     /// payloads as `.asc` opt in by setting
     /// `extensions = ["gpg", "asc"]` explicitly.
-    #[config(default = ["gpg"])]
+    #[clapfig(default = ["gpg"])]
     pub extensions: Vec<String>,
 }
 
 /// Generated-init-script settings. Root-only — the init script is one
 /// global file, so a per-pack override would have nothing to scope to.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct ShellSection {
     /// Whether the generated `dodot-init.sh` opens with Homebrew's
     /// environment, captured from `brew shellenv` when `dodot up`
@@ -336,7 +325,7 @@ pub struct ShellSection {
     /// so both hook shapes pay a shell the same. See
     /// `docs/proposals/shell-hookup-ergonomics.lex` §4 and
     /// [`crate::shell::homebrew`] for the cost breakdown.
-    #[config(default = "auto")]
+    #[clapfig(default = "auto")]
     pub homebrew: String,
 }
 
@@ -344,7 +333,7 @@ pub struct ShellSection {
 /// meaningless (the init script is one thing; you can't half-profile it).
 ///
 /// See `docs/proposals/profiling.lex` for the full design.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct ProfilingSection {
     /// Whether the generated `dodot-init.sh` carries the timing wrapper
     /// around each `source` and PATH line. When false, the init script
@@ -352,14 +341,14 @@ pub struct ProfilingSection {
     /// zsh sessions emit one TSV per shell startup under
     /// `<data_dir>/probes/shell-init/`; older shells fall through to
     /// the no-op path even with the wrapper present.
-    #[config(default = true)]
+    #[clapfig(default = true)]
     pub enabled: bool,
 
     /// Maximum number of `<data_dir>/probes/shell-init/profile-*.tsv`
     /// files to retain. Older files are pruned at the end of every
     /// `dodot up`. At ~4 KB per run, the default budget is roughly
     /// 400 KB on disk.
-    #[config(default = 100)]
+    #[clapfig(default = 100)]
     pub keep_last_runs: usize,
 }
 
@@ -380,14 +369,13 @@ pub struct ProfilingSection {
 /// surface as confusing "secret X probed under config A but
 /// resolved under config B" failures. Treat the root section as the
 /// single source of truth.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SecretSection {
     /// Master switch. Default true; flip to false to disable all
     /// secret resolution without removing the per-provider blocks.
-    #[config(default = true)]
+    #[clapfig(default = true)]
     pub enabled: bool,
 
-    #[config(nested)]
     pub providers: SecretProvidersSection,
 }
 
@@ -396,29 +384,23 @@ pub struct SecretSection {
 /// disabled here are not registered in the runtime
 /// `SecretRegistry`; references to their schemes raise
 /// "no provider for scheme" at resolution time.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SecretProvidersSection {
-    #[config(nested)]
     pub pass: SecretProviderPass,
 
-    #[config(nested)]
     pub op: SecretProviderOp,
 
-    #[config(nested)]
     pub bw: SecretProviderBw,
 
-    #[config(nested)]
     pub sops: SecretProviderSops,
 
-    #[config(nested)]
     pub keychain: SecretProviderKeychain,
 
     /// Note the TOML key here is `secret_tool` (underscore), even
     /// though the scheme prefix in `secret(...)` references is
     /// `secret-tool:` (hyphen, matching the binary name). The
-    /// reason: confique's `Config` derive (re-exported from
-    /// clapfig as `Config`) maps each TOML key 1:1 to a Rust
-    /// struct field name, and Rust identifiers can't contain
+    /// reason: clapfig's `Schema` derive maps each TOML key 1:1 to
+    /// a Rust struct field name, and Rust identifiers can't contain
     /// hyphens — `pub secret-tool: ...` won't compile. TOML
     /// itself accepts bare hyphenated keys; it's the Rust-side
     /// field-name constraint that forces the underscore form.
@@ -426,50 +408,49 @@ pub struct SecretProvidersSection {
     /// [`crate::secret::registry::scheme_to_config_key`] so a
     /// "no provider for scheme `secret-tool`" hint suggests the
     /// correct `[secret.providers.secret_tool]` block.
-    #[config(nested)]
     pub secret_tool: SecretProviderSecretTool,
 }
 
 /// `pass` (password-store) provider config.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SecretProviderPass {
     /// Whether the `pass:` scheme is registered. Default false —
     /// users opt in explicitly so a freshly-installed dodot doesn't
     /// shell out to `pass` on every render.
-    #[config(default = false)]
+    #[clapfig(default = false)]
     pub enabled: bool,
 
     /// Override `$PASSWORD_STORE_DIR`. Empty (the default) leaves
     /// dodot reading the env var, which falls back to
     /// `$HOME/.password-store`.
-    #[config(default = "")]
+    #[clapfig(default = "")]
     pub store_dir: String,
 }
 
 /// `op` (1Password CLI) provider config.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SecretProviderOp {
     /// Whether the `op://` scheme is registered. Default false —
     /// same opt-in posture as `pass`.
-    #[config(default = false)]
+    #[clapfig(default = false)]
     pub enabled: bool,
 }
 
 /// `bw` (Bitwarden CLI) provider config.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SecretProviderBw {
     /// Whether the `bw:` scheme is registered. Default false —
     /// same opt-in posture as `pass` and `op`.
-    #[config(default = false)]
+    #[clapfig(default = false)]
     pub enabled: bool,
 }
 
 /// `sops` (Mozilla SOPS) provider config.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SecretProviderSops {
     /// Whether the `sops:` scheme is registered. Default false —
     /// same opt-in posture as the other providers.
-    #[config(default = false)]
+    #[clapfig(default = false)]
     pub enabled: bool,
 }
 
@@ -479,9 +460,9 @@ pub struct SecretProviderSops {
 /// surfaces `NotInstalled` with a "use secret-tool instead"
 /// pointer. Default `enabled = false` matches the rest of the
 /// secret providers — opt-in posture.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SecretProviderKeychain {
-    #[config(default = false)]
+    #[clapfig(default = false)]
     pub enabled: bool,
 }
 
@@ -493,17 +474,17 @@ pub struct SecretProviderKeychain {
 /// scheme prefix in references is `secret-tool:` (hyphen) — see
 /// the comment on `SecretProvidersSection::secret_tool` for the
 /// reason the config field uses the underscore form instead.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct SecretProviderSecretTool {
-    #[config(default = false)]
+    #[clapfig(default = false)]
     pub enabled: bool,
 }
 
 /// File-to-handler mapping patterns.
-#[derive(Config, Debug, Clone, Serialize, Deserialize)]
+#[derive(Schema, Debug, Clone, Serialize, Deserialize)]
 pub struct MappingsSection {
     /// Directory name pattern for PATH handler.
-    #[config(default = "bin")]
+    #[clapfig(default = "bin")]
     pub path: String,
 
     /// Filename patterns for install scripts.
@@ -511,7 +492,7 @@ pub struct MappingsSection {
     /// The extension selects the interpreter used to run the script
     /// (`.sh`/`.bash` → `bash`, `.zsh` → `zsh`); see the install handler
     /// for the exact mapping.
-    #[config(default = ["install.sh", "install.bash", "install.zsh"])]
+    #[clapfig(default = ["install.sh", "install.bash", "install.zsh"])]
     pub install: Vec<String>,
 
     /// Filename patterns for shell scripts to source at login.
@@ -540,11 +521,11 @@ pub struct MappingsSection {
     /// `dodot-init.sh`), so `.zsh` files will only parse cleanly in zsh
     /// sessions and `.bash` files in bash sessions. `.sh` is the
     /// portable bucket for snippets that work in either.
-    #[config(default = ["*.sh", "*.bash", "*.zsh"])]
+    #[clapfig(default = ["*.sh", "*.bash", "*.zsh"])]
     pub shell: Vec<String>,
 
     /// Filename pattern for Homebrew Brewfile.
-    #[config(default = "Brewfile")]
+    #[clapfig(default = "Brewfile")]
     pub homebrew: String,
 
     /// Filename pattern for the Nix handler's per-pack manifest.
@@ -553,7 +534,7 @@ pub struct MappingsSection {
     /// to a list of derivations, a bare derivation, or an attribute
     /// set of derivations — see the `nix` handler reference for the
     /// supported shapes.
-    #[config(default = "packages.nix")]
+    #[clapfig(default = "packages.nix")]
     pub nix: String,
 
     /// Filename patterns for the externals handler.
@@ -562,7 +543,7 @@ pub struct MappingsSection {
     /// remote file, a git-repo, an archive). See the
     /// [`externals`](crate::handlers::externals) handler for the
     /// per-entry schema.
-    #[config(default = ["externals.toml"])]
+    #[clapfig(default = ["externals.toml"])]
     pub externals: Vec<String>,
 
     /// Filename patterns to drop from handler processing entirely.
@@ -570,7 +551,7 @@ pub struct MappingsSection {
     /// `.gitignore`'s mental model. Defaults are empty; common build /
     /// VCS clutter is already covered by `[pack] ignore` (which also
     /// stops discovery).
-    #[config(default = [])]
+    #[clapfig(default = [])]
     pub ignore: Vec<String>,
 
     /// Filename patterns routed to the `skip` filter handler.
@@ -582,7 +563,7 @@ pub struct MappingsSection {
     /// The defaults cover the common documentation/legal files that
     /// packs ship alongside real config; clear the list (or override
     /// per-pack) to deploy a README intentionally.
-    #[config(default = [
+    #[clapfig(default = [
         "README", "README.*",
         "LICENSE", "LICENSE.*",
         "CHANGELOG", "CHANGELOG.*",
@@ -621,13 +602,22 @@ pub struct MappingsSection {
     /// **Determinism**: when multiple globs match a single file, the
     /// first match wins under lexicographic pattern order. Invalid
     /// glob patterns are a hard error at scan time.
-    #[config(default = {})]
     pub gates: std::collections::HashMap<String, String>,
 }
 
 // ── Conversions ─────────────────────────────────────────────────
 
 impl DodotConfig {
+    /// The user-defined gate labels (`[gates]`); empty when no layer sets any.
+    pub fn gates(
+        &self,
+    ) -> &std::collections::HashMap<String, std::collections::HashMap<String, String>> {
+        static EMPTY: std::sync::LazyLock<
+            std::collections::HashMap<String, std::collections::HashMap<String, String>>,
+        > = std::sync::LazyLock::new(std::collections::HashMap::new);
+        self.gates.as_ref().unwrap_or(&EMPTY)
+    }
+
     /// Convert to the handler-relevant config subset.
     pub fn to_handler_config(&self) -> HandlerConfig {
         HandlerConfig {
@@ -790,11 +780,11 @@ pub fn mappings_to_rules(mappings: &MappingsSection) -> Vec<Rule> {
 
 /// Manages configuration loading and per-pack resolution.
 ///
-/// Wraps clapfig's `Resolver` to provide cached, merged config
+/// Wraps clapfig's `TypedResolver` to provide cached, merged config
 /// resolution. Call [`config_for_pack`](ConfigManager::config_for_pack)
 /// for each pack — the root `.dodot.toml` is read once and cached.
 pub struct ConfigManager {
-    resolver: clapfig::Resolver<DodotConfig>,
+    resolver: clapfig::TypedResolver<DodotConfig>,
     dotfiles_root: PathBuf,
 }
 
@@ -806,7 +796,7 @@ impl ConfigManager {
     /// the dotfiles root, identified by its `.git` directory. This
     /// prevents stray `.dodot.toml` files above the repo from leaking in.
     pub fn new(dotfiles_root: &Path) -> Result<Self> {
-        let resolver = Clapfig::builder::<DodotConfig>()
+        let resolver = Clapfig::typed::<DodotConfig>()
             .app_name("dodot")
             .file_name(".dodot.toml")
             .search_paths(vec![SearchPath::Ancestors(Boundary::Marker(".git"))])

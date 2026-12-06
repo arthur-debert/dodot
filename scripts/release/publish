@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/publish VERSION
+#
+# Publishes a prepared release from its checked-out release commit and the
+# assets scripts/release/assemble left in dist/: uploads dodot-lib and
+# then dodot to crates.io, pushes tag vVERSION, creates the GitHub
+# release with the assets and their checksums, and pushes the Homebrew
+# formula (not for prereleases). Each step skips work a previous attempt
+# finished.
+# Requires CARGO_REGISTRY_TOKEN, HOMEBREW_TAP_TOKEN, and Git and gh
+# authenticated through scripts/release/configure-git.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=scripts/nix-shell.sh
+source "$repo/scripts/nix-shell.sh"
+dodot_enter_nix_shell "$repo" "${BASH_SOURCE[0]}" "$@"
+cd "$repo"
+version=$(scripts/release/validate-version "${1:-}")
+tag="v$version"
+: "${CARGO_REGISTRY_TOKEN:?CARGO_REGISTRY_TOKEN is required}"
+
+[[ $(git rev-parse HEAD) == $(git rev-parse "$tag^{commit}") ]] || {
+	echo "Check out $tag (scripts/release/checkout-release) before publishing" >&2
+	exit 1
+}
+mapfile -t assets < <(scripts/release/assets "$version")
+for asset in "${assets[@]}"; do
+	[[ -f $asset && -f $asset.sha256 ]] || {
+		echo "Missing $asset or its checksum; run scripts/release/assemble" >&2
+		exit 1
+	}
+done
+[[ -f dist/dodot.rb ]]
+
+published() {
+	curl --silent --fail --output /dev/null \
+		--user-agent "dodot-release (https://github.com/arthur-debert/dodot)" \
+		"https://crates.io/api/v1/crates/$1/$version"
+}
+for crate in dodot-lib dodot; do
+	if published "$crate"; then
+		echo "$crate $version is already on crates.io"
+	else
+		cargo publish --locked --package "$crate"
+	fi
+done
+
+git push origin "refs/tags/$tag"
+
+if gh release view "$tag" >/dev/null 2>&1; then
+	echo "GitHub release $tag exists; replacing its assets"
+	gh release upload "$tag" --clobber "${assets[@]}" "${assets[@]/%/.sha256}"
+else
+	notes=$(mktemp)
+	scripts/release/release-notes "$version" >"$notes"
+	[[ -s $notes ]] || echo "Release $tag" >"$notes"
+	prerelease=()
+	[[ $version == *-* ]] && prerelease=(--prerelease)
+	gh release create "$tag" "${assets[@]}" "${assets[@]/%/.sha256}" \
+		--verify-tag --title "$tag" --notes-file "$notes" "${prerelease[@]}"
+fi
+
+if [[ $version == *-* ]]; then
+	echo "Prerelease: the Homebrew formula stays at the last stable version"
+else
+	scripts/release/push-formula "$version" dist/dodot.rb
+fi

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/release-notes VERSION
+#
+# Prints the body of the "## VERSION - DATE" section of CHANGELOG.md.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+version=${1:?Usage: scripts/release/release-notes VERSION}
+awk -v version="$version" '
+	$1 == "##" && $2 == version { found = 1; next }
+	found && /^## / { exit }
+	found { print }
+' "$repo/CHANGELOG.md" | sed -e '/./,$!d' | sed -e ':a' -e '/^\n*$/{$d;N;ba' -e '}'

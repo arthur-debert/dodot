@@ -1,0 +1,43 @@
+# Generated on every release by dodot's scripts/release/render-formula
+# from scripts/release/homebrew-formula.rb.tmpl. DO NOT EDIT by hand — your
+# changes will be overwritten by the next release.
+
+class {{CLASS_NAME}} < Formula
+  desc "{{DESC}}"
+  homepage "{{HOMEPAGE}}"
+  version "{{VERSION}}"
+  license "{{LICENSE}}"
+
+  on_macos do
+    on_arm do
+      url "{{URL_AARCH64_APPLE_DARWIN}}"
+      sha256 "{{SHA_AARCH64_APPLE_DARWIN}}"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "{{URL_X86_64_UNKNOWN_LINUX_GNU}}"
+      sha256 "{{SHA_X86_64_UNKNOWN_LINUX_GNU}}"
+    end
+    on_arm do
+      url "{{URL_AARCH64_UNKNOWN_LINUX_GNU}}"
+      sha256 "{{SHA_AARCH64_UNKNOWN_LINUX_GNU}}"
+    end
+  end
+
+  def install
+    # Canonical tarball layout is <bin_name>/<bin_name> (subdir). Older
+    # tarballs may be flat-at-root; the Dir glob covers both shapes so
+    # consumers can migrate without breaking installs in flight.
+    executable = Dir["*/{{BIN_NAME}}"].find { |path| File.file?(path) } ||
+                 (File.exist?("{{BIN_NAME}}") ? "{{BIN_NAME}}" : nil)
+    raise "Could not find {{BIN_NAME}} in extracted archive" unless executable
+
+    bin.install executable
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/{{BIN_NAME}} --version")
+  end
+end

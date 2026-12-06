@@ -201,7 +201,7 @@ impl SecretRegistry {
 ///
 /// Most schemes match their config key 1:1. The `secret-tool`
 /// scheme is the lone exception: the TOML field is named
-/// `secret_tool` (underscore) because confique's `Config` derive
+/// `secret_tool` (underscore) because clapfig's `Schema` derive
 /// generates the TOML key from the Rust field identifier, and
 /// Rust identifiers can't contain hyphens. We keep the hyphenated
 /// scheme prefix (matching the binary name `secret-tool` and

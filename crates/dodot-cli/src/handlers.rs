@@ -621,7 +621,7 @@ pub(crate) fn config_command() -> clapfig::ConfigCommand {
 }
 
 /// `dodot config` — delegates to clapfig's config subcommands.
-/// Uses `handle_to_string` (clapfig 0.16) for programmatic output.
+/// Uses clapfig's `handle_to_string` for programmatic output.
 ///
 /// The only persist scope below is `local` — the resolved dotfiles root — so
 /// `set` and `unset` are root-persisted mutations and cross the central gate
@@ -640,7 +640,7 @@ pub fn config_passthrough(matches: &clap::ArgMatches) -> Result<(), anyhow::Erro
     let state = safety::gate_passthrough(operation)?;
     let dotfiles_root = state.root()?.as_path().to_path_buf();
 
-    let output = clapfig::Clapfig::builder::<dodot_lib::config::DodotConfig>()
+    let output = clapfig::Clapfig::typed::<dodot_lib::config::DodotConfig>()
         .app_name("dodot")
         .file_name(".dodot.toml")
         .search_paths(vec![clapfig::SearchPath::Path(dotfiles_root.clone())])

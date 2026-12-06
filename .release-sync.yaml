@@ -1,5 +1,0 @@
-# Extends release-sync's Rust defaults with Bats and MkDocs.
-capabilities:
-  - rust-quality
-  - bats
-  - mkdocs

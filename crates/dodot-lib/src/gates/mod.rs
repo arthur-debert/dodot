@@ -297,7 +297,7 @@ impl GateTable {
     /// Merge a user-supplied label set over the built-ins.
     ///
     /// User entries are accepted as `HashMap<String, HashMap<String, String>>`
-    /// — the natural confique/serde shape for `[gates]` in TOML where
+    /// — the natural serde shape for `[gates]` in TOML where
     /// each value is an inline table of `dimension = value` pairs.
     ///
     /// Entries are validated in label order, for the same reason the

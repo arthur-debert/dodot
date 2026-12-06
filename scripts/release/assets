@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/assets VERSION
+#
+# Prints the paths below dist/ of the five assets a release publishes.
+set -euo pipefail
+version=${1:?Usage: scripts/release/assets VERSION}
+# cargo-deb writes a prerelease such as 1.0.0-rc.1 as 1.0.0~rc.1.
+deb_version=${version/-/\~}
+for target in aarch64-apple-darwin x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+	printf 'dist/dodot-%s.tar.gz\n' "$target"
+done
+for arch in amd64 arm64; do
+	printf 'dist/dodot_%s-1_%s.deb\n' "$deb_version" "$arch"
+done

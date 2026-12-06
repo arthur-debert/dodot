@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Usage: scripts/release/render-formula VERSION DIST OUTPUT
+
+Renders the Homebrew formula for dodot VERSION from
+scripts/release/homebrew-formula.rb.tmpl. URLs point at the GitHub release
+assets; SHA-256 sums are computed from the archives in DIST. The description,
+homepage and license come from the Cargo manifests. The description is
+shortened to satisfy `brew audit` (no leading article, no trailing period, at
+most 79 characters).
+"""
+
+import hashlib
+import pathlib
+import re
+import sys
+import tomllib
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+TARGETS = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+BIN_NAME = "dodot"
+
+
+def ruby_string(value):
+    out = []
+    for ch in value:
+        if ch in '\\"#':
+            out.append("\\" + ch)
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ord(ch) < 0x20:
+            out.append(f"\\x{ord(ch):02x}")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def brew_desc(value):
+    value = value.strip()
+    for article in ("A ", "An ", "The "):
+        if value.startswith(article):
+            value = value[len(article):]
+            value = value[:1].upper() + value[1:]
+            break
+    value = value.removesuffix(".").rstrip()
+    if len(value) > 79:
+        cut = value.rfind(" ", 0, 80)
+        value = (value[:cut] if cut > 60 else value[:79]).rstrip()
+    return value
+
+
+def main():
+    if len(sys.argv) != 4 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", sys.argv[1]):
+        sys.exit(__doc__.splitlines()[0])
+    version, dist, output = sys.argv[1], pathlib.Path(sys.argv[2]), pathlib.Path(sys.argv[3])
+    workspace = tomllib.loads((REPO / "Cargo.toml").read_text())["workspace"]["package"]
+    package = tomllib.loads((REPO / "crates/dodot-cli/Cargo.toml").read_text())["package"]
+    if workspace["version"] != version:
+        sys.exit(f"Cargo.toml is at {workspace['version']}, not {version}")
+
+    values = {
+        "CLASS_NAME": BIN_NAME.capitalize(),
+        "BIN_NAME": BIN_NAME,
+        "VERSION": version,
+        "DESC": ruby_string(brew_desc(package["description"])),
+        "HOMEPAGE": ruby_string(workspace["homepage"]),
+        "LICENSE": ruby_string(workspace["license"]),
+    }
+    base = f"{workspace['repository']}/releases/download/v{version}"
+    for target in TARGETS:
+        archive = f"{BIN_NAME}-{target}.tar.gz"
+        key = target.upper().replace("-", "_")
+        values[f"URL_{key}"] = f"{base}/{archive}"
+        values[f"SHA_{key}"] = hashlib.sha256((dist / archive).read_bytes()).hexdigest()
+
+    rendered = (REPO / "scripts/release/homebrew-formula.rb.tmpl").read_text()
+    for key, value in values.items():
+        rendered = rendered.replace("{{" + key + "}}", value)
+    leftover = re.findall(r"\{\{[A-Z0-9_]+\}\}", rendered)
+    if leftover:
+        sys.exit(f"Unsubstituted placeholders in the formula: {leftover}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(rendered)
+    print(rendered)
+
+
+if __name__ == "__main__":
+    main()

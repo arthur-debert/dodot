@@ -70,21 +70,10 @@ done
 # ── Local mode ──────────────────────────────────────────────────
 
 run_local() {
-	if ! command -v bats >/dev/null 2>&1; then
-		echo "Error: bats not found. Install with: brew install bats-core" >&2
-		exit 1
-	fi
-
-	# Build the release binary
-	echo "Building dodot..."
-	cargo build --release -p dodot --manifest-path "$PROJECT_ROOT/Cargo.toml"
-
-	export DODOT_BIN="$PROJECT_ROOT/target/release/dodot"
-
 	if [[ -n "$test_target" ]]; then
-		bats "$PROJECT_ROOT/tests/e2e/bats/$test_target"
+		exec "$PROJECT_ROOT/scripts/e2e" "$test_target"
 	else
-		bats "$PROJECT_ROOT/tests/e2e/bats/"
+		exec "$PROJECT_ROOT/scripts/e2e"
 	fi
 }
 
@@ -104,7 +93,7 @@ run_docker() {
 	ensure_image
 
 	if [[ -n "$test_target" ]]; then
-		docker run --rm "$IMAGE_NAME" "/tests/$test_target"
+		docker run --rm "$IMAGE_NAME" "/e2e/bats/$test_target"
 	else
 		docker run --rm "$IMAGE_NAME"
 	fi
@@ -115,8 +104,8 @@ run_shell() {
 
 	echo "Entering interactive container..."
 	echo "  dodot is at /usr/local/bin/dodot"
-	echo "  Test helpers: source /tests/helpers/setup.bash"
-	echo "  Run tests:    bats /tests/"
+	echo "  Test helpers: source /e2e/bats/helpers/setup.bash"
+	echo "  Run tests:    bats /e2e/bats/"
 	echo ""
 
 	docker run --rm -it \
@@ -130,7 +119,7 @@ run_explore() {
 	docker run --rm -it \
 		--entrypoint bash \
 		"$IMAGE_NAME" \
-		/tests/interactive.bash
+		/e2e/bats/interactive.bash
 }
 
 # ── Dispatch ────────────────────────────────────────────────────

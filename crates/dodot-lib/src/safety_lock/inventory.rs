@@ -228,8 +228,8 @@ pub fn build_inventory(
         // above. Reading one domain's verdict for the other's failure would
         // send the user to a file that is not the one that failed.
         let mut gates = GateTable::with_builtins();
-        if !pack_config.gates.is_empty() {
-            gates.merge_user(&pack_config.gates).map_err(|error| {
+        if !pack_config.gates().is_empty() {
+            gates.merge_user(pack_config.gates()).map_err(|error| {
                 unusable_config(
                     owner(broken_gate_entry_owner(&root_config, &pack_config)),
                     error,
@@ -376,17 +376,17 @@ fn broken_gate_entry_owner(
     root_config: &crate::config::DodotConfig,
     pack_config: &crate::config::DodotConfig,
 ) -> Option<GateLayer> {
-    let mut labels: Vec<&String> = pack_config.gates.keys().collect();
+    let mut labels: Vec<&String> = pack_config.gates().keys().collect();
     labels.sort();
 
     labels.into_iter().find_map(|label| {
-        let dimensions = pack_config.gates.get(label)?;
+        let dimensions = pack_config.gates().get(label)?;
         if gate_entry_is_valid(label, dimensions) {
             return None;
         }
 
         let root_owns = root_config
-            .gates
+            .gates()
             .get(label)
             .is_some_and(|root_dimensions| !gate_entry_is_valid(label, root_dimensions));
 
@@ -486,7 +486,7 @@ fn gate_configuration_owner(
     root_config: &crate::config::DodotConfig,
     declared: Option<GateLayer>,
 ) -> PathBuf {
-    let inherited = pack_config.gates == root_config.gates
+    let inherited = pack_config.gates() == root_config.gates()
         && pack_config.mappings.gates == root_config.mappings.gates;
 
     match declared {

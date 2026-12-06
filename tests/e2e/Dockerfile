@@ -7,10 +7,10 @@
 #   docker build -t dodot-e2e -f tests/e2e/Dockerfile .
 #   docker run --rm dodot-e2e                    # run all tests
 #   docker run --rm -it dodot-e2e bash            # interactive shell
-#   docker run --rm dodot-e2e bats /tests/test_up.bats  # single test file
+#   docker run --rm dodot-e2e bats /e2e/bats/test_up.bats  # single test file
 
 # ── Stage 1: Builder ────────────────────────────────────────────
-FROM rust:1.94.1-slim AS builder
+FROM rust:1.96.0-slim AS builder
 
 WORKDIR /build
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
@@ -44,11 +44,12 @@ RUN git clone --depth 1 https://github.com/bats-core/bats-core.git /tmp/bats && 
 # Copy dodot binary from builder
 COPY --from=builder /build/target/release/dodot /usr/local/bin/dodot
 
-# Copy test suite
-COPY tests/e2e/bats/ /tests/
+# Copy the test suite with bats.conf, which helpers/setup.bash reads from
+# the directory above the suite.
+COPY tests/e2e/ /e2e/
 
 ENV DODOT_BIN=/usr/local/bin/dodot
-WORKDIR /tests
+WORKDIR /e2e/bats
 
 ENTRYPOINT ["bats"]
-CMD ["/tests/"]
+CMD ["/e2e/bats/"]

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Usage: scripts/release/package-archive TARGET
+#
+# Writes dist/dodot-TARGET.tar.gz: a dodot-TARGET/ directory with
+# the staged binary, README.md, LICENSE and CHANGELOG.md. The Homebrew formula
+# installs */dodot from it.
+set -euo pipefail
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$repo"
+target=${1:?Usage: scripts/release/package-archive TARGET}
+name="dodot-$target"
+binary="dist/staging/$target/dodot"
+test -x "$binary"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/$name"
+install -m 755 "$binary" "$work/$name/dodot"
+install -m 644 README.md LICENSE CHANGELOG.md "$work/$name/"
+# Keeps macOS tar from adding AppleDouble entries for extended attributes.
+COPYFILE_DISABLE=1 tar -czf "dist/$name.tar.gz" -C "$work" "$name"
+tar -tvzf "dist/$name.tar.gz"
