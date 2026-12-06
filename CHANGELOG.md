@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 5.10.1 - 2026-12-06
+
 - change: dodot reads its configuration with clapfig 0.27 (from 0.16); the configuration keys and their defaults are unchanged. What you see differently is in the `dodot config` commands and in configuration errors.
 - change: `dodot config set` parses the value as the key's declared type. A string key takes the text as written, so `dodot config set mappings.homebrew 123` stores `"123"` instead of refusing it as an integer; a number or boolean key refuses a value of another type and names the type it expected. List keys can now be set with TOML inline syntax: `dodot config set pack.ignore '[".git", "*.bak"]'`.
 - change: `dodot config set` and `dodot config unset` check the whole resulting configuration before writing, and leave `.dodot.toml` untouched when the result would not load. A number outside its range is refused: `profiling.keep_last_runs` cannot be negative.
