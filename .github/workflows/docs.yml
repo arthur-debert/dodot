@@ -39,7 +39,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       # The docs build compiles no Rust, so the dev shell gets an empty
-      # runner-local compiler cache instead of the GCS credential.
+      # runner-local compiler cache instead of the R2 credential.
       - name: Use a runner-local compiler cache
         run: |
           mkdir -p "$RUNNER_TEMP/sccache"

@@ -247,8 +247,9 @@ handler changes.
 Cargo compiles through sccache. With a writable `SCCACHE_DIR`, builds use the
 workstation’s shared cache directory and daemon. The client honors the configured
 socket or port and defaults to port 4226. Without a local cache disk, the shell
-uses the repository’s GCS prefix and server port. `scripts/check-cache` compiles
-a probe twice to verify a write and a hit.
+uses the repository’s prefix in the shared Cloudflare R2 bucket and the
+repository’s server port. `scripts/check-cache` compiles a probe twice to verify
+a write and a hit.
 
 ### Releasing
 
@@ -280,7 +281,7 @@ A dry run pushes nothing and leaves every asset and the rendered formula in the
 `release-X.Y.Z` workflow artifact. Every job loads its secrets from Doppler's
 `github/prd` config through the repository secret `DOPPLER_TOKEN`, a read-only
 service token: `RELEASE_TOKEN`, `CARGO_REGISTRY_TOKEN`, `HOMEBREW_TAP_TOKEN`,
-`SCCACHE_GCS_KEY`, the Apple signing certificate (`APPLE_CERTIFICATE`,
+`SCCACHE_R2_KEY`, the Apple signing certificate (`APPLE_CERTIFICATE`,
 `APPLE_CERTIFICATE_PASSWORD`) and the App Store Connect API key
 (`ASC_API_ISSUER_ID`, `ASC_API_KEY_ID`, `ASC_API_KEY_BASE64`).
 
